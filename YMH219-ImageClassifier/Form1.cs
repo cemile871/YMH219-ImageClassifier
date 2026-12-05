@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace YMH219_ImageClassifier
 {
@@ -9,6 +11,8 @@ namespace YMH219_ImageClassifier
         private PictureBox pictureBox = new PictureBox();
         private Button btnSec = new Button();
         private Button btnTahmin = new Button();
+        private Button btnEgit = new Button();
+
         private Label lblBaslik = new Label();
         private Label lblSonuc = new Label();
         private Label lblGuven = new Label();
@@ -33,8 +37,17 @@ namespace YMH219_ImageClassifier
             lblBaslik.Text = "GÖRÜNTÜ SINIFLANDIRMA";
             lblBaslik.Font = new Font("Segoe UI", 22, FontStyle.Bold);
             lblBaslik.ForeColor = Color.FromArgb(30, 58, 95);
-            lblBaslik.SetBounds(30, 20, 740, 50);
+            lblBaslik.SetBounds(20, 20, 550, 50);
             lblBaslik.TextAlign = ContentAlignment.MiddleCenter;
+
+            btnEgit.Text = "Modeli Eğit";
+            btnEgit.SetBounds(590, 25, 180, 40);
+            btnEgit.BackColor = Color.FromArgb(124, 58, 237);
+            btnEgit.ForeColor = Color.White;
+            btnEgit.FlatStyle = FlatStyle.Flat;
+            btnEgit.FlatAppearance.BorderSize = 0;
+            btnEgit.Cursor = Cursors.Hand;
+            btnEgit.Click += BtnEgit_Click;
 
             pictureBox.SetBounds(150, 90, 500, 320);
             pictureBox.BackColor = Color.White;
@@ -68,7 +81,7 @@ namespace YMH219_ImageClassifier
             lblGuven.SetBounds(30, 535, 740, 35);
             lblGuven.TextAlign = ContentAlignment.MiddleCenter;
 
-            lblDurum.Text = "Lütfen bir görüntü seçiniz.";
+            lblDurum.Text = "Model eğitmek için Modeli Eğit butonuna basınız.";
             lblDurum.SetBounds(30, 590, 740, 30);
             lblDurum.TextAlign = ContentAlignment.MiddleCenter;
             lblDurum.ForeColor = Color.Gray;
@@ -76,6 +89,7 @@ namespace YMH219_ImageClassifier
             Controls.AddRange(new Control[]
             {
                 lblBaslik,
+                btnEgit,
                 pictureBox,
                 btnSec,
                 btnTahmin,
@@ -83,6 +97,63 @@ namespace YMH219_ImageClassifier
                 lblGuven,
                 lblDurum
             });
+        }
+
+        private async void BtnEgit_Click(object? sender, EventArgs e)
+        {
+            using var secici = new FolderBrowserDialog();
+
+            secici.Description = "Dataset klasörünü seçiniz.";
+
+            if (secici.ShowDialog() != DialogResult.OK)
+                return;
+
+            string veriYolu = secici.SelectedPath;
+
+            string modelYolu = Path.Combine(
+                AppContext.BaseDirectory, "model.zip");
+
+            btnEgit.Enabled = false;
+            btnSec.Enabled = false;
+            btnTahmin.Enabled = false;
+
+            lblDurum.Text = "Model eğitiliyor...";
+            lblDurum.ForeColor = Color.DarkOrange;
+
+            try
+            {
+                await Task.Run(() =>
+                {
+                    ModelEgitici egitici = new ModelEgitici();
+
+                    egitici.Egit(veriYolu, modelYolu);
+                });
+
+                lblDurum.Text = "Model başarıyla eğitildi.";
+                lblDurum.ForeColor = Color.Green;
+
+                MessageBox.Show(
+                    "Model başarıyla kaydedildi!\n" + modelYolu,
+                    "Eğitim tamamlandı",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                lblDurum.Text = "Model eğitilemedi.";
+                lblDurum.ForeColor = Color.Red;
+
+                MessageBox.Show(
+                    ex.Message,
+                    "Hata",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnEgit.Enabled = true;
+                btnSec.Enabled = true;
+            }
         }
     }
 }
