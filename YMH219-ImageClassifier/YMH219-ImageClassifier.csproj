@@ -10,6 +10,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="model.zip" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="model.zip">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.ML" Version="6.0.0" />
     <PackageReference Include="Microsoft.ML.ImageAnalytics" Version="6.0.0" />
     <PackageReference Include="Microsoft.ML.Vision" Version="6.0.0" />
