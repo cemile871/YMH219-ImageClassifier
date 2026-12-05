@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace YMH219_ImageClassifier
@@ -9,6 +10,7 @@ namespace YMH219_ImageClassifier
     public partial class Form1 : Form
     {
         private PictureBox pictureBox = new PictureBox();
+
         private Button btnSec = new Button();
         private Button btnTahmin = new Button();
         private Button btnEgit = new Button();
@@ -17,6 +19,11 @@ namespace YMH219_ImageClassifier
         private Label lblSonuc = new Label();
         private Label lblGuven = new Label();
         private Label lblDurum = new Label();
+
+        private string secilenGoruntu = "";
+
+        private readonly string modelYolu = Path.Combine(
+            AppContext.BaseDirectory, "model.zip");
 
         public Form1()
         {
@@ -35,10 +42,12 @@ namespace YMH219_ImageClassifier
             Font = new Font("Segoe UI", 11);
 
             lblBaslik.Text = "GÖRÜNTÜ SINIFLANDIRMA";
-            lblBaslik.Font = new Font("Segoe UI", 22, FontStyle.Bold);
+            lblBaslik.Font = new Font(
+                "Segoe UI", 22, FontStyle.Bold);
             lblBaslik.ForeColor = Color.FromArgb(30, 58, 95);
             lblBaslik.SetBounds(20, 20, 550, 50);
-            lblBaslik.TextAlign = ContentAlignment.MiddleCenter;
+            lblBaslik.TextAlign =
+                ContentAlignment.MiddleCenter;
 
             btnEgit.Text = "Modeli Eğit";
             btnEgit.SetBounds(590, 25, 180, 40);
@@ -61,6 +70,7 @@ namespace YMH219_ImageClassifier
             btnSec.FlatStyle = FlatStyle.Flat;
             btnSec.FlatAppearance.BorderSize = 0;
             btnSec.Cursor = Cursors.Hand;
+            btnSec.Click += BtnSec_Click;
 
             btnTahmin.Text = "Tahmin Et";
             btnTahmin.SetBounds(410, 430, 240, 45);
@@ -70,21 +80,30 @@ namespace YMH219_ImageClassifier
             btnTahmin.FlatAppearance.BorderSize = 0;
             btnTahmin.Cursor = Cursors.Hand;
             btnTahmin.Enabled = false;
+            btnTahmin.Click += BtnTahmin_Click;
 
             lblSonuc.Text = "Tahmin: Henüz yapılmadı";
             lblSonuc.SetBounds(30, 490, 740, 40);
-            lblSonuc.Font = new Font("Segoe UI", 18, FontStyle.Bold);
-            lblSonuc.TextAlign = ContentAlignment.MiddleCenter;
-            lblSonuc.ForeColor = Color.FromArgb(30, 58, 95);
+            lblSonuc.Font = new Font(
+                "Segoe UI", 18, FontStyle.Bold);
+            lblSonuc.TextAlign =
+                ContentAlignment.MiddleCenter;
+            lblSonuc.ForeColor =
+                Color.FromArgb(30, 58, 95);
 
             lblGuven.Text = "Güven skoru: -";
             lblGuven.SetBounds(30, 535, 740, 35);
-            lblGuven.TextAlign = ContentAlignment.MiddleCenter;
+            lblGuven.TextAlign =
+                ContentAlignment.MiddleCenter;
 
-            lblDurum.Text = "Model eğitmek için Modeli Eğit butonuna basınız.";
             lblDurum.SetBounds(30, 590, 740, 30);
-            lblDurum.TextAlign = ContentAlignment.MiddleCenter;
+            lblDurum.TextAlign =
+                ContentAlignment.MiddleCenter;
             lblDurum.ForeColor = Color.Gray;
+
+            lblDurum.Text = File.Exists(modelYolu)
+                ? "Model hazır. Lütfen bir görüntü seçiniz."
+                : "Önce Modeli Eğit butonuna basınız.";
 
             Controls.AddRange(new Control[]
             {
@@ -99,7 +118,129 @@ namespace YMH219_ImageClassifier
             });
         }
 
-        private async void BtnEgit_Click(object? sender, EventArgs e)
+        private void BtnSec_Click(object? sender, EventArgs e)
+        {
+            using var dosyaSec = new OpenFileDialog();
+
+            dosyaSec.Title = "Bir görüntü seçiniz";
+            dosyaSec.Filter =
+                "Görüntü Dosyaları|*.jpg;*.jpeg;*.png;*.bmp";
+
+            if (dosyaSec.ShowDialog() != DialogResult.OK)
+                return;
+
+            try
+            {
+                using var resim =
+                    Image.FromFile(dosyaSec.FileName);
+
+                var yeniResim = new Bitmap(resim);
+
+                pictureBox.Image?.Dispose();
+                pictureBox.Image = yeniResim;
+
+                secilenGoruntu = dosyaSec.FileName;
+
+                lblSonuc.Text = "Tahmin: Henüz yapılmadı";
+                lblGuven.Text = "Güven skoru: -";
+
+                lblDurum.Text = "Görüntü başarıyla seçildi.";
+                lblDurum.ForeColor = Color.Green;
+
+                btnTahmin.Enabled = true;
+            }
+            catch (Exception ex)
+            {
+                secilenGoruntu = "";
+                pictureBox.Image?.Dispose();
+                pictureBox.Image = null;
+                btnTahmin.Enabled = false;
+
+                lblSonuc.Text = "Tahmin: -";
+                lblGuven.Text = "Güven skoru: -";
+
+                lblDurum.Text = "Görüntü açılamadı.";
+                lblDurum.ForeColor = Color.Red;
+
+                MessageBox.Show(
+                    ex.Message,
+                    "Görüntü Hatası",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private async void BtnTahmin_Click(
+            object? sender, EventArgs e)
+        {
+            if (string.IsNullOrEmpty(secilenGoruntu))
+            {
+                MessageBox.Show("Lütfen bir görüntü seçiniz.");
+                return;
+            }
+
+            btnTahmin.Enabled = false;
+            btnSec.Enabled = false;
+            btnEgit.Enabled = false;
+
+            lblDurum.Text = "Görüntü analiz ediliyor...";
+            lblDurum.ForeColor = Color.DarkOrange;
+
+            try
+            {
+                ModelTahmin tahmin = new ModelTahmin();
+
+                var sonuc = await Task.Run(() =>
+                    tahmin.TahminEt(
+                        modelYolu, secilenGoruntu));
+
+                string kategori = sonuc.Kategori == "Kopek"
+                    ? "Köpek"
+                    : sonuc.Kategori;
+
+                lblSonuc.Text = "Tahmin: " + kategori;
+
+                if (sonuc.Score.Length > 0)
+                {
+                    float guven = sonuc.Score.Max() * 100;
+
+                    lblGuven.Text =
+                        $"Güven skoru: %{guven:F2}";
+                }
+                else
+                {
+                    lblGuven.Text = "Güven skoru: -";
+                }
+
+                lblDurum.Text =
+                    "Tahmin başarıyla tamamlandı.";
+
+                lblDurum.ForeColor = Color.Green;
+            }
+            catch (Exception ex)
+            {
+                lblSonuc.Text = "Tahmin: -";
+                lblGuven.Text = "Güven skoru: -";
+
+                lblDurum.Text = "Tahmin yapılamadı.";
+                lblDurum.ForeColor = Color.Red;
+
+                MessageBox.Show(
+                    ex.Message,
+                    "Tahmin Hatası",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnTahmin.Enabled = true;
+                btnSec.Enabled = true;
+                btnEgit.Enabled = true;
+            }
+        }
+
+        private async void BtnEgit_Click(
+            object? sender, EventArgs e)
         {
             using var secici = new FolderBrowserDialog();
 
@@ -109,9 +250,6 @@ namespace YMH219_ImageClassifier
                 return;
 
             string veriYolu = secici.SelectedPath;
-
-            string modelYolu = Path.Combine(
-                AppContext.BaseDirectory, "model.zip");
 
             btnEgit.Enabled = false;
             btnSec.Enabled = false;
@@ -129,7 +267,9 @@ namespace YMH219_ImageClassifier
                     egitici.Egit(veriYolu, modelYolu);
                 });
 
-                lblDurum.Text = "Model başarıyla eğitildi.";
+                lblDurum.Text =
+                    "Model başarıyla eğitildi.";
+
                 lblDurum.ForeColor = Color.Green;
 
                 MessageBox.Show(
@@ -145,7 +285,7 @@ namespace YMH219_ImageClassifier
 
                 MessageBox.Show(
                     ex.Message,
-                    "Hata",
+                    "Eğitim Hatası",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
@@ -153,6 +293,9 @@ namespace YMH219_ImageClassifier
             {
                 btnEgit.Enabled = true;
                 btnSec.Enabled = true;
+
+                btnTahmin.Enabled =
+                    !string.IsNullOrEmpty(secilenGoruntu);
             }
         }
     }
